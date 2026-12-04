@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Mail, ArrowRight } from "lucide-react";
+import { Mail, ArrowRight, Truck } from "lucide-react";
 import { useData } from "@/lib/store";
 import { STEPS } from "@/lib/orderFlow";
-import { Modal, WarnBox } from "@/components/ui/Modal";
+import { Modal, WarnBox, InfoBox } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Pill } from "@/components/ui/Pill";
 import { Field, Input, Textarea, Checkbox } from "@/components/ui/Field";
@@ -184,6 +184,26 @@ export function AdvanceStatusModal({ order, target, onFinished, onClose }) {
                 redemption is reversed and any Zewa Seeds used are given back.
               </WarnBox>
             )}
+          </div>
+        )}
+
+        {/* Accepting and shipping are when the courier is chosen. */}
+        {["PROCESSING", "SHIPPED"].includes(String(targetCode).toUpperCase()) && (
+          <div className="mb-4">
+            {order?.preferredCourier ? (
+              <InfoBox>
+                <span className="flex items-center gap-1.5">
+                  <Truck size={14} className="shrink-0" />
+                  Customer's preferred courier:{" "}
+                  <strong className="font-semibold">{order.preferredCourier}</strong>
+                </span>
+              </InfoBox>
+            ) : order?.customerId ? (
+              <InfoBox>
+                No preferred courier on file. Ask the customer, then set it in the Customer card on
+                the order page.
+              </InfoBox>
+            ) : null}
           </div>
         )}
 

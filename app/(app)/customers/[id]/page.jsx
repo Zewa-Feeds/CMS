@@ -17,6 +17,7 @@ import { useToast } from "@/components/ui/Toast";
 import { TableWrap, Table, Th, Td, Tr, CellSub, EmptyState, useSortableTable } from "@/components/ui/Table";
 import { RoleGate } from "@/components/shell/RoleGate";
 import { SendCustomerEmailModal } from "@/components/customers/SendCustomerEmailModal";
+import { PreferredCourier } from "@/components/customers/PreferredCourier";
 
 export default function CustomerProfilePage() {
   const { id } = useParams();
@@ -99,6 +100,8 @@ export default function CustomerProfilePage() {
    * customer permission rather than plain view access.
    */
   const canResendVerification = permissions.includes("customers.ban");
+  // Ops + Admin — the people who ship. Matches the endpoint's gate.
+  const canSetCourier = permissions.includes("orders.status");
 
   const toggleBan = async () => {
     const nextStatus = banned ? "ACTIVE" : "BANNED";
@@ -247,6 +250,20 @@ export default function CustomerProfilePage() {
                   </div>
                 ))}
               </dl>
+              {/* Staff-only: asked on the first order, shown on every order page. */}
+              <div className="mt-2.5 border-t border-line-soft pt-2.5 text-[13px]">
+                <div className="flex items-start justify-between gap-3">
+                  <span className="shrink-0 text-muted">Preferred courier</span>
+                  <div className="min-w-0 flex-1">
+                    <PreferredCourier
+                      customerId={cust.id}
+                      value={cust.preferredCourier}
+                      canEdit={canSetCourier}
+                      onSaved={(v) => setCust((c) => ({ ...c, preferredCourier: v }))}
+                    />
+                  </div>
+                </div>
+              </div>
             </CardBody>
           </Card>
 

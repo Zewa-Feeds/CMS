@@ -35,6 +35,7 @@ import { RoleGate } from "@/components/shell/RoleGate";
 import { AdvanceStatusModal } from "@/components/orders/AdvanceStatusModal";
 import { OrderTimeline } from "@/components/orders/OrderTimeline";
 import { EmailPreviewModal } from "@/components/orders/EmailPreviewModal";
+import { PreferredCourier } from "@/components/customers/PreferredCourier";
 
 export default function OrderDetailPage() {
   const { id } = useParams();
@@ -79,6 +80,10 @@ export default function OrderDetailPage() {
   const [sendMessage, setSendMessage] = useState("");
   const [sendAttachInvoice, setSendAttachInvoice] = useState(false);
   const [sendingEmail, setSendingEmail] = useState(false);
+  // Inline tracking editor on the Shipping card — null when closed.
+  const [shipEdit, setShipEdit] = useState(null);
+  const [shipErrs, setShipErrs] = useState({});
+  const [shipSaving, setShipSaving] = useState(false);
 
   const fetchOrder = useCallback(async () => {
     try {
@@ -167,6 +172,36 @@ export default function OrderDetailPage() {
       toast.push(err.message || "Failed to process refund.", { bad: true });
     } finally {
       setRefundBusy(false);
+    }
+  };
+
+  const canChangeStatus = permissions.includes("orders.status");
+
+  const openShipEdit = () => {
+    setShipErrs({});
+    setShipEdit({
+      carrier: fulfilment.carrier || "",
+      trackingNumber: fulfilment.trackingNumber || "",
+      trackingUrl: fulfilment.trackingUrl || "",
+    });
+  };
+
+  const saveShipping = async () => {
+    setShipSaving(true);
+    try {
+      const updated = await ordersApi.updateShipping(orderNo, {
+        carrier: shipEdit.carrier.trim(),
+        trackingNumber: shipEdit.trackingNumber.trim(),
+        trackingUrl: shipEdit.trackingUrl.trim() || null,
+      });
+      if (updated) setOrder((o) => ({ ...o, ...updated, customerSpentPaise: o.customerSpentPaise }));
+      setShipEdit(null);
+      toast.push("Tracking details updated.");
+    } catch (err) {
+      if (err.fields) setShipErrs(err.fields);
+      toast.push(err.fields ? Object.values(err.fields)[0] : err.message || "Could not update tracking.", { bad: true });
+    } finally {
+      setShipSaving(false);
     }
   };
 
@@ -645,6 +680,31 @@ export default function OrderDetailPage() {
                   <span className="font-medium tabular-nums">{formatPaise(order.customerSpentPaise)}</span>
                 </div>
               )}
+              {/* Preferred courier — staff-only, saved on the customer profile. */}
+              <div className="border-t border-[var(--border)] pt-2">
+                <div className="mb-1 text-muted">Preferred courier</div>
+                {order.customerId ? (
+                  <>
+                    <PreferredCourier
+                      compact
+                      customerId={order.customerId}
+                      value={order.preferredCourier}
+                      canEdit={canChangeStatus}
+                      onSaved={(v) => setOrder((o) => ({ ...o, preferredCourier: v }))}
+                    />
+                    {!order.preferredCourier &&
+                      ["PENDING", "PROCESSING"].includes(String(order.status).toUpperCase()) && (
+                        <p className="mt-1 text-[11.5px] text-muted-2">
+                          Ask the customer before shipping, then save it here for next time.
+                        </p>
+                      )}
+                  </>
+                ) : (
+                  <p className="text-[12px] text-muted-2">
+                    Guest checkout. There's no profile to save a preference to.
+                  </p>
+                )}
+              </div>
             </CardBody>
           </Card>
 
@@ -703,7 +763,54 @@ export default function OrderDetailPage() {
             <Card>
               <CardHead>
                 <CardTitle>Shipping</CardTitle>
+                {order.canEditShipping && canChangeStatus && !shipEdit && (
+                  <Button size="sm" variant="ghost" className="ml-auto" onClick={openShipEdit}>
+                    Edit
+                  </Button>
+                )}
               </CardHead>
+              {shipEdit ? (
+                <CardBody className="space-y-1 text-[13px]">
+                  <Field label="Shipping Carrier" required error={shipErrs.carrier}>
+                    <Input
+                      value={shipEdit.carrier}
+                      maxLength={60}
+                      bad={!!shipErrs.carrier}
+                      onChange={(e) => setShipEdit((s) => ({ ...s, carrier: e.target.value }))}
+                    />
+                  </Field>
+                  <Field label="Tracking Number" required error={shipErrs.trackingNumber}>
+                    <Input
+                      className="mono"
+                      value={shipEdit.trackingNumber}
+                      maxLength={60}
+                      bad={!!shipErrs.trackingNumber}
+                      onChange={(e) => setShipEdit((s) => ({ ...s, trackingNumber: e.target.value }))}
+                    />
+                  </Field>
+                  <Field
+                    label="Tracking URL"
+                    error={shipErrs.trackingUrl}
+                    hint="The customer's order page updates straight away. No email is sent."
+                  >
+                    <Input
+                      value={shipEdit.trackingUrl}
+                      maxLength={500}
+                      placeholder="https://…"
+                      bad={!!shipErrs.trackingUrl}
+                      onChange={(e) => setShipEdit((s) => ({ ...s, trackingUrl: e.target.value }))}
+                    />
+                  </Field>
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="primary" onClick={saveShipping} disabled={shipSaving}>
+                      <Save size={13} /> {shipSaving ? "Saving…" : "Save"}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setShipEdit(null)} disabled={shipSaving}>
+                      Cancel
+                    </Button>
+                  </div>
+                </CardBody>
+              ) : (
               <CardBody className="space-y-2 text-[13px]">
                 <div className="flex items-center gap-2">
                   <Package size={15} className="text-muted-2" />
@@ -725,6 +832,7 @@ export default function OrderDetailPage() {
                   </a>
                 )}
               </CardBody>
+              )}
             </Card>
           )}
 
